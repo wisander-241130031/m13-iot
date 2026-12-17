@@ -3,19 +3,23 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Smart Greenhouse Dashboard</title>
+  <title>Smart Home IoT Dashboard</title>
 
   <!-- Chart.js -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
   <style>
     * { box-sizing: border-box; }
+    :root {
+      --primary: #164E63; --secondary: #0891B2; --accent: #0F766E;
+      --background: #ECFEFF; --text: #1E293B;
+    }
     body {
-      margin: 0; font-family: Arial, sans-serif; color: #20302a;
-      background: #f1f6f2;
+      margin: 0; font-family: Arial, sans-serif; color: var(--text);
+      background: var(--background);
     }
     header {
-      background: #176b43; color: white; padding: 22px 5%;
+      background: var(--primary); color: white; padding: 22px 5%;
       display: flex; justify-content: space-between; align-items: center;
       gap: 12px; flex-wrap: wrap;
     }
@@ -32,7 +36,7 @@
     }
     button {
       border: 0; padding: 11px 17px; border-radius: 8px;
-      cursor: pointer; background: #176b43; color: white; font-weight: bold;
+      cursor: pointer; background: var(--secondary); color: white; font-weight: bold;
     }
     button:hover { opacity: .9; }
     #logoutBtn { background: #a83232; }
@@ -44,7 +48,7 @@
       gap: 16px; margin: 20px 0;
     }
     .card h3 { margin: 0 0 12px; font-size: 15px; color: #607168; }
-    .value { font-size: 30px; font-weight: bold; color: #176b43; }
+    .value { font-size: 30px; font-weight: bold; color: var(--primary); }
     .status { margin-top: 8px; font-size: 14px; color: #4d5c53; }
     .motion-detected { color: #16803d; font-weight: bold; }
     .motion-not-detected { color: #a83232; font-weight: bold; }
@@ -65,8 +69,8 @@
 
 <body>
   <header>
-    <h1>🌱 Smart Greenhouse</h1>
-    <span>Monitoring Kondisi Tanaman</span>
+    <h1>🏠 Smart Home</h1>
+    <span>Monitoring Kondisi Rumah</span>
   </header>
 
   <main>
@@ -89,7 +93,7 @@
     <section id="dashboard">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
         <div>
-          <h2>Dashboard Greenhouse</h2>
+          <h2>Dashboard Smart Home</h2>
           <p class="subheading">Data sensor diperbarui otomatis dari Firebase.</p>
         </div>
         <button id="logoutBtn">Logout</button>
@@ -226,10 +230,7 @@
     function updateChart(chart, value, timestamp) {
       const date = getTimestampDate(timestamp);
 
-      chart.data.labels.push(
-        date.toLocaleTimeString("id-ID")
-      );
-
+      chart.data.labels.push(date.toLocaleTimeString("id-ID"));
       chart.data.datasets[0].data.push(Number(value));
 
       // Maksimal 20 data terakhir.
@@ -237,7 +238,6 @@
         chart.data.labels.shift();
         chart.data.datasets[0].data.shift();
       }
-
       chart.update();
     }
 
@@ -250,7 +250,7 @@
         temperatureChart = createChart(
           "temperatureChart",
           "Suhu",
-          "#e07b24",
+          "#0891B2",
           undefined,
           undefined
         );
@@ -258,7 +258,7 @@
         humidityChart = createChart(
           "humidityChart",
           "Kelembaban Udara",
-          "#238b57",
+          "#0F766E",
           0,
           100
         );
@@ -293,11 +293,7 @@
         unsubscribeSensors();
       }
 
-      // PATH SESUAI KODE WOKWI SOAL 3
-      const sensorRef = ref(
-        db,
-        "m13/greenhouse/sensors"
-      );
+      const sensorRef = ref(db, "m13/latihan3");
 
       unsubscribeSensors = onValue(sensorRef, (snapshot) => {
         const data = snapshot.val();
