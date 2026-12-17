@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Smart Greenhouse Dashboard</title>
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: Arial, sans-serif; color: #20302a;
+      background: #f1f6f2;
+    }
+    header {
+      background: #176b43; color: white; padding: 22px 5%;
+      display: flex; justify-content: space-between; align-items: center;
+      gap: 12px; flex-wrap: wrap;
+    }
+    header h1 { margin: 0; font-size: 23px; }
+    main { width: min(1100px, 92%); margin: 28px auto; }
+    .panel, .card, .chart-card {
+      background: white; border-radius: 14px; padding: 20px;
+      box-shadow: 0 3px 14px rgba(0,0,0,.06);
+    }
+    #loginPanel { max-width: 420px; margin: 55px auto; }
+    input {
+      display: block; width: 100%; padding: 12px; margin: 10px 0 15px;
+      border: 1px solid #cbd5ce; border-radius: 8px; font-size: 15px;
+    }
+    button {
+      border: 0; padding: 11px 17px; border-radius: 8px;
+      cursor: pointer; background: #176b43; color: white; font-weight: bold;
+    }
+    button:hover { opacity: .9; }
+    #logoutBtn { background: #a83232; }
+    #loginMessage { color: #b42318; min-height: 20px; }
+    #dashboard { display: none; }
+    .subheading { color: #62736a; margin-top: 4px; }
+    .grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 16px; margin: 20px 0;
+    }
+    .card h3 { margin: 0 0 12px; font-size: 15px; color: #607168; }
+    .value { font-size: 30px; font-weight: bold; color: #176b43; }
+    .status { margin-top: 8px; font-size: 14px; color: #4d5c53; }
+    .motion-detected { color: #16803d; font-weight: bold; }
+    .motion-not-detected { color: #a83232; font-weight: bold; }
+    .charts {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 16px; margin-top: 18px;
+    }
+    .chart-card { min-width: 0; }
+    .chart-card h3 { margin-top: 0; }
+    .chart-wrap { height: 260px; }
+    #lastUpdate { color: #64746a; font-size: 13px; margin-top: 18px; }
+    @media (max-width: 520px) {
+      header h1 { font-size: 19px; }
+      .value { font-size: 26px; }
+    }
+  </style>
+</head>
+
+<body>
+  <header>
+    <h1>🌱 Smart Greenhouse</h1>
+    <span>Monitoring Kondisi Tanaman</span>
+  </header>
+
+  <main>
+    <!-- FORM LOGIN -->
+    <section id="loginPanel" class="panel">
+      <h2>Login Dashboard</h2>
+      <p>Masuk menggunakan akun yang sudah dibuat di Firebase Authentication.</p>
+
+      <label for="email">Email</label>
+      <input type="email" id="email" placeholder="contoh@email.com" autocomplete="username">
+
+      <label for="password">Password</label>
+      <input type="password" id="password" placeholder="Password" autocomplete="current-password">
+
+      <button id="loginBtn">Login</button>
+      <p id="loginMessage" role="alert"></p>
+    </section>
+
+    <!-- DASHBOARD -->
+    <section id="dashboard">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+        <div>
+          <h2>Dashboard Greenhouse</h2>
+          <p class="subheading">Data sensor diperbarui otomatis dari Firebase.</p>
+        </div>
+        <button id="logoutBtn">Logout</button>
+      </div>
+
+      <!-- SENSOR CARDS -->
+      <div class="grid">
+        <article class="card">
+          <h3>🌡️ Suhu</h3>
+          <div class="value" id="temperature">-- °C</div>
+          <div class="status">Suhu udara</div>
+        </article>
+
+        <article class="card">
+          <h3>💧 Kelembaban Udara</h3>
+          <div class="value" id="humidity">-- %</div>
+          <div class="status">Kelembaban relatif</div>
+        </article>
+
+        <article class="card">
+          <h3>☀️ Intensitas Cahaya</h3>
+          <div class="value" id="lightLevel">-- %</div>
+          <div class="status" id="lightStatus">Menunggu data sensor</div>
+        </article>
+
+        <article class="card">
+          <h3>🚶 PIR Motion</h3>
+          <div class="value" id="motion">--</div>
+          <div class="status" id="motionStatus">Menunggu data sensor</div>
+        </article>
+      </div>
+
+      <!-- SENSOR CHARTS -->
+      <div class="charts">
+        <section class="chart-card">
+          <h3>Grafik Suhu (°C)</h3>
+          <div class="chart-wrap"><canvas id="temperatureChart"></canvas></div>
+        </section>
+        <section class="chart-card">
+          <h3>Grafik Kelembaban Udara (%)</h3>
+          <div class="chart-wrap"><canvas id="humidityChart"></canvas></div>
+        </section>
+      </div>
+
+      <p id="lastUpdate">Menunggu data sensor...</p>
+    </section>
+  </main>
+
+  <!-- FIREBASE AND JAVASCRIPT -->
+  <script type="module">
+    // FIREBASE SDK
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import {
+      getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import {
+      getDatabase, ref, onValue
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+    // FIREBASE CONFIG
+    const firebaseConfig = {
+      apiKey: "AIzaSyBMdmUHSykmqPTDl0mQWVei9OFG8TtMfaY",
+      authDomain: "iot-wisander.firebaseapp.com",
+      databaseURL: "https://iot-wisander-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "iot-wisander",
+      storageBucket: "iot-wisander.firebasestorage.app",
+      messagingSenderId: "712958512732",
+      appId: "1:712958512732:web:5e5a575b846b31e0516099"
+    };
+
+    // INITIALIZE FIREBASE
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getDatabase(app);
+
+    // HTML ELEMENTS
+    const loginPanel = document.getElementById("loginPanel");
+    const dashboard = document.getElementById("dashboard");
+    const loginMessage = document.getElementById("loginMessage");
+
+    // LISTENER
+    let unsubscribeSensors = null;
+
+    // CHART
+    let temperatureChart = null;
+    let humidityChart = null;
+
+    const MAX_POINTS = 20;
+
+    // CREATE CHART
+    function createChart(canvasId, label, color, min, max) {
+      const ctx = document.getElementById(canvasId);
+      return new Chart(ctx, {
+        type: "line",
+        data: {
+          labels: [],
+          datasets: [{
+            label: label,
+            data: [],
+            borderColor: color,
+            backgroundColor: color + "22",
+            fill: true,
+            tension: 0.25,
+            pointRadius: 3
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: false,
+          scales: {
+            y: { min: min, max: max }
+          }
+        }
+      });
+    }
+
+    // CONVERT TIMESTAMP
+    // MicroPython time.time() menghasilkan Unix timestamp dalam detik.
+    function getTimestampDate(timestamp) {
+      const value = Number(timestamp);
+
+      if (!Number.isFinite(value) || value <= 0) {
+        return new Date();
+      }
+
+      // Mengubah detik menjadi milidetik.
+      return new Date(
+        value < 1000000000000 ? value * 1000 : value
+      );
+    }
+
+    // UPDATE CHART
+    function updateChart(chart, value, timestamp) {
+      const date = getTimestampDate(timestamp);
+
+      chart.data.labels.push(
+        date.toLocaleTimeString("id-ID")
+      );
+
+      chart.data.datasets[0].data.push(Number(value));
+
+      // Maksimal 20 data terakhir.
+      if (chart.data.labels.length > MAX_POINTS) {
+        chart.data.labels.shift();
+        chart.data.datasets[0].data.shift();
+      }
+
+      chart.update();
+    }
+
+    // SHOW DASHBOARD
+    function showDashboard() {
+      loginPanel.style.display = "none";
+      dashboard.style.display = "block";
+
+      if (!temperatureChart) {
+        temperatureChart = createChart(
+          "temperatureChart",
+          "Suhu",
+          "#e07b24",
+          undefined,
+          undefined
+        );
+
+        humidityChart = createChart(
+          "humidityChart",
+          "Kelembaban Udara",
+          "#238b57",
+          0,
+          100
+        );
+      }
+    }
+
+    // HIDE DASHBOARD
+    function hideDashboard() {
+      dashboard.style.display = "none";
+      loginPanel.style.display = "block";
+
+      if (unsubscribeSensors) {
+        unsubscribeSensors();
+        unsubscribeSensors = null;
+      }
+
+      // Membersihkan grafik ketika logout.
+      if (temperatureChart) {
+        temperatureChart.destroy();
+        temperatureChart = null;
+      }
+
+      if (humidityChart) {
+        humidityChart.destroy();
+        humidityChart = null;
+      }
+    }
+
+    // LISTEN TO FIREBASE SENSOR DATA
+    function listenToSensors() {
+      if (unsubscribeSensors) {
+        unsubscribeSensors();
+      }
+
+      // PATH SESUAI KODE WOKWI SOAL 3
+      const sensorRef = ref(
+        db,
+        "m13/greenhouse/sensors"
+      );
+
+      unsubscribeSensors = onValue(sensorRef, (snapshot) => {
+        const data = snapshot.val();
+
+        if (!data) {
+          document.getElementById("lastUpdate").textContent =
+            "Belum ada data. Jalankan simulasi ESP32 di Wokwi.";
+
+          return;
+        }
+
+        // READ SENSOR VALUES
+        const temperature = Number(data.temperature);
+        const humidity = Number(data.humidity);
+        const light = Number(data.lightLevel);
+        const motion = data.motion || "UNKNOWN";
+
+        // VALIDATE SENSOR DATA
+        if (
+          !Number.isFinite(temperature) ||
+          !Number.isFinite(humidity) ||
+          !Number.isFinite(light)
+        ) {
+          document.getElementById("lastUpdate").textContent =
+            "Data sensor tidak lengkap atau tidak valid.";
+
+          return;
+        }
+
+        // UPDATE TEMPERATURE
+        document.getElementById("temperature").textContent = temperature.toFixed(1) + " °C";
+
+        // UPDATE AIR HUMIDITY
+        document.getElementById("humidity").textContent = humidity.toFixed(1) + " %";
+
+        // UPDATE LIGHT LEVEL
+        document.getElementById("lightLevel").textContent = light.toFixed(1) + " %";
+
+        let lightText;
+
+        if (light < 30) {
+          lightText = "Level pembacaan rendah";
+        } else if (light <= 70) {
+          lightText = "Level pembacaan sedang";
+        } else {
+          lightText = "Level pembacaan tinggi";
+        }
+
+        document.getElementById("lightStatus").textContent = "Status: " + lightText;
+
+        // UPDATE PIR MOTION
+        const motionElement = document.getElementById("motion");
+        const motionStatus = document.getElementById("motionStatus");
+
+        motionElement.textContent = motion;
+
+        if (motion === "DETECTED") {
+          motionElement.className = "value motion-detected";
+          motionStatus.textContent = "Gerakan terdeteksi oleh sensor PIR.";
+        } else if (motion === "NOT DETECTED") {
+          motionElement.className = "value motion-not-detected";
+          motionStatus.textContent = "Tidak ada gerakan terdeteksi.";
+        } else {
+          motionElement.className = "value";
+          motionStatus.textContent = "Status gerakan tidak diketahui.";
+        }
+
+        // UPDATE CHARTS
+        updateChart( temperatureChart, temperature, data.timestamp );
+        updateChart( humidityChart, humidity, data.timestamp );
+
+        // LAST UPDATE
+        const updated = getTimestampDate(data.timestamp);
+
+        document.getElementById("lastUpdate").textContent =
+          "Data terakhir diterima: " + updated.toLocaleString("id-ID");
+      }, (error) => {
+        document.getElementById("lastUpdate").textContent =
+          "Gagal membaca Firebase: " + error.message;
+      });
+    }
+
+    // LOGIN
+    document.getElementById("loginBtn").addEventListener("click", async () => {
+        const email = document.getElementById("email").value.trim();
+        const password = document.getElementById("password").value;
+
+        loginMessage.textContent = "";
+
+        if (!email || !password) {
+          loginMessage.textContent =  "Email dan password wajib diisi.";
+          return;
+        }
+
+        try {
+          await signInWithEmailAndPassword(auth, email, password);
+          // Dashboard ditampilkan oleh onAuthStateChanged.
+        } catch (error) {
+          loginMessage.textContent = "Login gagal: " + error.message;
+        }
+      }
+    );
+
+    // LOGOUT
+    document.getElementById("logoutBtn").addEventListener("click", async () => {
+        try {
+          await signOut(auth);
+        } catch (error) {
+          alert("Logout gagal: " + error.message);
+        }
+      }
+    );
+
+    // AUTH STATE
+    onAuthStateChanged(auth, (user) => {
+      if (user) {
+        showDashboard();
+
+        // Membaca data sensor dari Firebase.
+        listenToSensors();
+      } else {
+        hideDashboard();
+      }
+    });
+  </script>
+</body>
+</html>
